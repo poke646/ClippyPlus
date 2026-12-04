@@ -21,6 +21,7 @@ public sealed class TrayAppContext : IDisposable
     private readonly IClipboardHistoryListener _clipboardHistoryListener;
     private readonly IClipboardSecurityService _clipboardSecurityService;
     private readonly SettingsStore _settingsStore;
+    private readonly ImageSaveService _imageSaveService;
     private readonly IWindowPrivacyService _windowPrivacyService;
     private readonly Func<Window?> _ownerProvider;
     private readonly TrayIcon _trayIcon;
@@ -67,6 +68,7 @@ public sealed class TrayAppContext : IDisposable
         _clipboardSecurityService = clipboardSecurityService;
         _settingsStore = settingsStore;
         _settings = settings;
+        _imageSaveService = new ImageSaveService(settingsStore, () => _settings);
         _windowPrivacyService = windowPrivacyService;
         _ownerProvider = ownerProvider;
 
@@ -224,7 +226,7 @@ public sealed class TrayAppContext : IDisposable
             return;
         }
 
-        var editor = new EditorWindow(image, _clipboardService);
+        var editor = new EditorWindow(image, _clipboardService, _imageSaveService);
         editor.Show(GetOwner());
         editor.Activate();
     }
@@ -260,6 +262,7 @@ public sealed class TrayAppContext : IDisposable
             window = new ClipboardHistoryWindow(
                 _clipboardHistoryStore,
                 _clipboardService,
+                _imageSaveService,
                 _clipboardHistoryListener,
                 _settings.HideSharingEnabled,
                 _windowPrivacyService);
@@ -331,6 +334,7 @@ public sealed class TrayAppContext : IDisposable
         var window = new SettingsWindow(_settings, _clipboardHistoryStore, _clipboardSecurityService);
         window.Saved += (_, settings) =>
         {
+            settings.LastImageSaveFolder = _settings.LastImageSaveFolder;
             _settings = settings;
             LocalizationService.SetLanguage(_settings.LanguageCode);
             _settingsStore.Save(_settings);
@@ -369,7 +373,7 @@ public sealed class TrayAppContext : IDisposable
     {
         if (!SettingsStore.TryValidate(_settings, out var captureHotkey, out var editCaptureHotkey, out var clipboardHistoryHotkey, out var error))
         {
-            _settings = new AppSettings();
+            _settings = new AppSettings { LastImageSaveFolder = _settings.LastImageSaveFolder };
             _settingsStore.Save(_settings);
             captureHotkey = HotkeyGesture.DefaultCapture;
             editCaptureHotkey = HotkeyGesture.DefaultEditCapture;

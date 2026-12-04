@@ -11,4 +11,6 @@ public sealed class AppSettings
     public string ClipboardHistoryHotkey { get; set; } = HotkeyGesture.DefaultClipboardHistory.ToString();
 
     public bool HideSharingEnabled { get; set; } = true;
+
+    public string? LastImageSaveFolder { get; set; }
 }

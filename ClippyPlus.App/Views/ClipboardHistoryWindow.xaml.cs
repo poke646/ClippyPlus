@@ -27,6 +27,7 @@ public sealed class ClipboardHistoryWindow : Window
 
     private readonly IClipboardHistoryStore _historyStore;
     private readonly IClipboardService _clipboardService;
+    private readonly ImageSaveService _imageSaveService;
     private readonly IClipboardHistoryListener _clipboardHistoryListener;
     private readonly IWindowPrivacyService _windowPrivacyService;
     private readonly RadialClipboardPanel _radialPanel;
@@ -63,17 +64,20 @@ public sealed class ClipboardHistoryWindow : Window
     private bool _dismissing;
     private bool _showingMessage;
     private bool _copying;
+    private bool _savingImage;
     private bool _loadFailed;
 
     public ClipboardHistoryWindow(
         IClipboardHistoryStore historyStore,
         IClipboardService clipboardService,
+        ImageSaveService imageSaveService,
         IClipboardHistoryListener clipboardHistoryListener,
         bool hideSharingEnabled,
         IWindowPrivacyService windowPrivacyService)
     {
         _historyStore = historyStore;
         _clipboardService = clipboardService;
+        _imageSaveService = imageSaveService;
         _clipboardHistoryListener = clipboardHistoryListener;
         _hideSharingEnabled = hideSharingEnabled;
         _windowPrivacyService = windowPrivacyService;
@@ -206,7 +210,7 @@ public sealed class ClipboardHistoryWindow : Window
         };
         Deactivated += (_, _) =>
         {
-            if (!_showingMessage)
+            if (!_showingMessage && !_savingImage)
             {
                 Dismiss();
             }
@@ -746,6 +750,8 @@ public sealed class ClipboardHistoryWindow : Window
         };
         var edit = new MenuItem { Header = LocalizationService.T("History.Edit") };
         edit.Click += async (_, _) => await OpenImageEditorAsync(group);
+        var save = new MenuItem { Header = LocalizationService.T("Image.Save") };
+        save.Click += async (_, _) => await SaveImageAsync(group);
         var pin = new MenuItem { Header = LocalizationService.T("History.Pin") };
         var unpin = new MenuItem { Header = LocalizationService.T("History.Unpin") };
         unpin.Click += (_, _) =>
@@ -763,7 +769,7 @@ public sealed class ClipboardHistoryWindow : Window
             _historyStore.DeleteAll();
             ReloadSections();
         };
-        var menu = new ContextMenu { ItemsSource = new[] { open, edit, pin, unpin, delete, deleteAll } };
+        var menu = new ContextMenu { ItemsSource = new[] { open, edit, save, pin, unpin, delete, deleteAll } };
         menu.AddHandler(KeyDownEvent, OnEscapeKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         menu.Opening += (_, _) =>
         {
@@ -773,6 +779,7 @@ public sealed class ClipboardHistoryWindow : Window
             var isHistory = group.SectionId is null;
             open.IsVisible = item?.TextContent is { } text && ExternalContentService.CanOpen(text);
             edit.IsVisible = item?.IsImage == true;
+            save.IsVisible = edit.IsVisible;
             pin.IsVisible = isHistory;
             unpin.IsVisible = !isHistory;
             deleteAll.IsVisible = isHistory;
@@ -906,7 +913,7 @@ public sealed class ClipboardHistoryWindow : Window
                 return;
             }
 
-            var editor = new EditorWindow(CapturedImage.FromPng(bytes), _clipboardService);
+            var editor = new EditorWindow(CapturedImage.FromPng(bytes), _clipboardService, _imageSaveService);
             Dismiss();
             editor.Show();
             editor.Activate();
@@ -918,6 +925,46 @@ public sealed class ClipboardHistoryWindow : Window
             {
                 await ShowMessageAsync("History.LoadFailed");
             }
+        }
+    }
+
+    private async Task SaveImageAsync(Group group)
+    {
+        if (_savingImage || group.Stack?.SelectedItem is not { IsImage: true } item)
+        {
+            return;
+        }
+
+        HidePreview();
+        var version = _openVersion;
+        _savingImage = true;
+        try
+        {
+            var bytes = await Task.Run(() => LoadImage(group, item));
+            if (version != _openVersion)
+            {
+                return;
+            }
+
+            if (bytes is not { Length: > 0 })
+            {
+                await ShowMessageAsync("History.LoadFailed");
+                return;
+            }
+
+            await _imageSaveService.SavePngAsync(this, bytes);
+        }
+        catch (Exception error)
+        {
+            Trace.TraceError("Unable to save clipboard history image: {0}", error);
+            if (version == _openVersion)
+            {
+                await ShowMessageAsync("Image.SaveFailed");
+            }
+        }
+        finally
+        {
+            _savingImage = false;
         }
     }
 

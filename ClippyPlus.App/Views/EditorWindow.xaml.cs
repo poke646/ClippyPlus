@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -15,14 +16,17 @@ public sealed class EditorWindow : Window
 {
     private readonly CapturedImage _image;
     private readonly IClipboardService _clipboardService;
+    private readonly ImageSaveService _imageSaveService;
     private readonly DrawingSurface _drawingSurface;
     private readonly Button _undoButton;
     private readonly Button _clearButton;
+    private bool _savingImage;
 
-    public EditorWindow(CapturedImage image, IClipboardService clipboardService)
+    public EditorWindow(CapturedImage image, IClipboardService clipboardService, ImageSaveService imageSaveService)
     {
         _image = image;
         _clipboardService = clipboardService;
+        _imageSaveService = imageSaveService;
 
         Title = "ClippyPlus";
         MinWidth = 420;
@@ -48,12 +52,19 @@ public sealed class EditorWindow : Window
         var copyButton = new Button { Content = LocalizationService.T("Editor.Copy"), MinWidth = 80 };
         copyButton.Click += async (_, _) => await CopyCompositedImageAsync();
 
+        var saveLabel = LocalizationService.T("Image.Save");
+        var saveButton = new Button { Content = saveLabel, MinWidth = 80 };
+        saveButton.Click += async (_, _) => await SaveCompositedImageAsync();
+        var saveMenuItem = new MenuItem { Header = saveLabel };
+        saveMenuItem.Click += async (_, _) => await SaveCompositedImageAsync();
+        _drawingSurface.ContextMenu = new ContextMenu { Items = { saveMenuItem } };
+
         var toolbar = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 8,
             Margin = new Thickness(8),
-            Children = { _undoButton, _clearButton, copyButton },
+            Children = { _undoButton, _clearButton, copyButton, saveButton },
         };
 
         Content = new DockPanel
@@ -80,6 +91,30 @@ public sealed class EditorWindow : Window
     {
         var result = _drawingSurface.ExportCompositedImage();
         await _clipboardService.CopyImageAsync(result);
+    }
+
+    private async Task SaveCompositedImageAsync()
+    {
+        if (_savingImage)
+        {
+            return;
+        }
+
+        _savingImage = true;
+        try
+        {
+            var image = _drawingSurface.HasStrokes ? _drawingSurface.ExportCompositedImage() : _image;
+            await _imageSaveService.SavePngAsync(this, image.PngBytes);
+        }
+        catch (Exception error)
+        {
+            Trace.TraceError("Unable to save image from the editor: {0}", error);
+            await MessageWindow.ShowAsync("ClippyPlus", LocalizationService.T("Image.SaveFailed"), this);
+        }
+        finally
+        {
+            _savingImage = false;
+        }
     }
 
     private async void OnKeyDown(object? sender, KeyEventArgs e)

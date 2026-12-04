@@ -18,6 +18,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal("Ctrl+Alt+Shift+S", settings.EditCaptureHotkey);
         Assert.False(string.IsNullOrWhiteSpace(settings.ClipboardHistoryHotkey));
         Assert.True(settings.HideSharingEnabled);
+        Assert.Null(settings.LastImageSaveFolder);
     }
 
     [Fact]
@@ -31,6 +32,7 @@ public sealed class SettingsStoreTests : IDisposable
             EditCaptureHotkey = "Ctrl+Alt+Shift+S",
             ClipboardHistoryHotkey = "Ctrl+Shift+V",
             HideSharingEnabled = false,
+            LastImageSaveFolder = Path.Combine(_tempDirectory, "Images"),
         };
 
         store.Save(settings);
@@ -41,6 +43,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal("Ctrl+Alt+Shift+S", loaded.EditCaptureHotkey);
         Assert.Equal("Ctrl+Shift+V", loaded.ClipboardHistoryHotkey);
         Assert.False(loaded.HideSharingEnabled);
+        Assert.Equal(settings.LastImageSaveFolder, loaded.LastImageSaveFolder);
     }
 
     [Fact]

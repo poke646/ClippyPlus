@@ -1,22 +1,39 @@
 @echo off
 setlocal
 
-set "ROOT=%~dp0"
-set "APP_PROJECT=%ROOT%ClippyPlus.App\ClippyPlus.App.csproj"
-set "APP_EXE=%ROOT%ClippyPlus.App\bin\Debug\net10.0\ClippyPlus.App.exe"
+set "CLIPPY_PROJECT=%~dp0ClippyPlus.App\ClippyPlus.App.csproj"
+set "CLIPPY_OUTPUT=%~dp0ClippyPlus.App\bin\Release\net10.0"
+set "CLIPPY_EXE=%CLIPPY_OUTPUT%\ClippyPlus.App.exe"
 
-echo Building ClippyPlus...
-dotnet build "%APP_PROJECT%" -c Debug
+tasklist /FI "IMAGENAME eq ClippyPlus.App.exe" /NH | findstr /I /B /L /C:"ClippyPlus.App.exe" >nul
+if not errorlevel 1 (
+    echo ClippyPlus is already running. Exit it from the tray, then run this script again.
+    pause
+    exit /b 1
+)
+
+echo Building ClippyPlus from current source...
+dotnet build "%CLIPPY_PROJECT%" -c Release -o "%CLIPPY_OUTPUT%" --no-incremental --disable-build-servers
 if errorlevel 1 (
     echo.
     echo Build failed.
-    echo If ClippyPlus is already running, close it from the tray and run this script again.
+    pause
+    exit /b 1
+)
+
+if not exist "%CLIPPY_EXE%" (
+    echo Build output not found at "%CLIPPY_EXE%".
     pause
     exit /b 1
 )
 
 echo.
 echo Starting ClippyPlus...
-start "" "%APP_EXE%"
+start "ClippyPlus" /D "%CLIPPY_OUTPUT%" "%CLIPPY_EXE%"
+if errorlevel 1 (
+    echo Could not start ClippyPlus.
+    pause
+    exit /b 1
+)
 
-endlocal
+exit /b 0
